@@ -1,98 +1,206 @@
-import Link from 'next/link'
-import { Button } from '@/components/ui/button'
+import { auth } from '@/lib/auth'
+import { redirect } from 'next/navigation'
+import { prisma } from '@/lib/prisma'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { GitPullRequest, FileText, GitBranch, Users } from 'lucide-react'
+import Link from 'next/link'
 
-export default function Home() {
+export default async function HomePage() {
+  const session = await auth()
+  
+  if (!session?.user) {
+    redirect('/login')
+  }
+
+  // Fetch user data for dashboard
+  const [repositories, pullRequests, recentDocuments] = await Promise.all([
+    prisma.repository.findMany({
+      where: {
+        OR: [
+          { ownerId: session.user.id },
+          { collaborators: { some: { userId: session.user.id } } }
+        ]
+      },
+      include: {
+        _count: { select: { documents: true } }
+      },
+      take: 5,
+      orderBy: { updatedAt: 'desc' }
+    }),
+    prisma.pullRequest.findMany({
+      where: {
+        authorId: session.user.id,
+        status: 'open'
+      },
+      include: {
+        document: { select: { title: true } },
+        sourceBranch: { select: { name: true } },
+        targetBranch: { select: { name: true } }
+      },
+      take: 5,
+      orderBy: { createdAt: 'desc' }
+    }),
+    prisma.document.findMany({
+      where: {
+        OR: [
+          { authorId: session.user.id },
+          { repository: { collaborators: { some: { userId: session.user.id } } } }
+        ]
+      },
+      include: {
+        author: { select: { name: true, image: true } },
+        repository: { select: { name: true } }
+      },
+      take: 5,
+      orderBy: { updatedAt: 'desc' }
+    })
+  ])
+
+  const stats = [
+    { label: 'Repositories', value: repositories.length, icon: GitBranch, color: 'text-blue-600' },
+    { label: 'Open PRs', value: pullRequests.length, icon: GitPullRequest, color: 'text-green-600' },
+    { label: 'Documents', value: recentDocuments.length, icon: FileText, color: 'text-purple-600' },
+  ]
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 dark:from-slate-950 dark:to-slate-900">
-      <div className="container mx-auto px-4 py-16">
-        <div className="max-w-4xl mx-auto text-center">
-          <h1 className="text-5xl font-bold mb-4 bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
-            GitHub-like DOCX Collaboration Platform
-          </h1>
-          <p className="text-xl text-muted-foreground mb-12">
-            Version control, pull requests, and code review workflows for Microsoft Word documents
-          </p>
-
-          <div className="grid md:grid-cols-3 gap-6 mb-12">
-            <Card>
-              <CardHeader>
-                <CardTitle>Version History</CardTitle>
-                <CardDescription>
-                  Track every change to documents with full diff visualization
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <p className="text-sm text-muted-foreground">
-                  Never lose a document version again. See exactly what changed between any two versions.
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Pull Requests</CardTitle>
-                <CardDescription>
-                  Propose changes, request reviews, and merge with approval workflows
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <p className="text-sm text-muted-foreground">
-                  Collaborate on document changes through structured review processes.
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Comments & Resolutions</CardTitle>
-                <CardDescription>
-                  Inline and general comments with threaded discussions
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <p className="text-sm text-muted-foreground">
-                  Discuss specific sections of documents and track comment resolution.
-                </p>
-              </CardContent>
-            </Card>
-          </div>
-
-          <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <Button size="lg">
-              <Link href="/dashboard">Get Started</Link>
-            </Button>
-            <Button size="lg" variant="outline">
-              <Link href="/docs">Documentation</Link>
-            </Button>
-          </div>
-
-          <div className="mt-16 text-sm text-muted-foreground">
-            <p className="mb-2">
-              <strong>Note:</strong> This is a work-in-progress implementation. 
-              Many features are still being developed.
-            </p>
-            <p>
-              Current implementation status:
-            </p>
-            <ul className="list-disc list-inside mt-2 space-y-1 text-left inline-block">
-              <li>✓ Project structure and folder organization</li>
-              <li>✓ Prisma schema for all models</li>
-              <li>✓ Type definitions</li>
-              <li>✓ Utility functions</li>
-              <li>✓ Basic UI components</li>
-              <li>○ tRPC configuration (needs package installation)</li>
-              <li>○ Database migrations (needs Prisma installation)</li>
-              <li>○ Authentication (needs NextAuth installation)</li>
-              <li>○ Document parser service</li>
-              <li>○ Diff generator service</li>
-              <li>○ Pull request system</li>
-              <li>○ Comment system</li>
-              <li>○ Diff visualization components</li>
-            </ul>
-          </div>
-        </div>
+    <div className="space-y-8">
+      {/* Welcome Section */}
+      <div>
+        <h1 className="text-3xl font-bold">
+          Welcome back, {session.user.name?.split(' ')[0] || 'User'}!
+        </h1>
+        <p className="text-gray-500">Here's what's happening with your documents</p>
       </div>
+
+      {/* Stats */}
+      <div className="grid gap-4 md:grid-cols-3">
+        {stats.map((stat) => (
+          <Card key={stat.label}>
+            <CardContent className="flex items-center space-x-4 p-6">
+              <div className={`p-3 rounded-full bg-gray-100 ${stat.color}`}>
+                <stat.icon className="h-6 w-6" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold">{stat.value}</p>
+                <p className="text-sm text-gray-500">{stat.label}</p>
+              </div>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        {/* Recent Repositories */}
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between">
+            <div>
+              <CardTitle>Recent Repositories</CardTitle>
+              <CardDescription>Your recently updated document collections</CardDescription>
+            </div>
+            <Link href="/repositories">
+              <Button variant="outline" size="sm">View All</Button>
+            </Link>
+          </CardHeader>
+          <CardContent>
+            {repositories.length === 0 ? (
+              <div className="text-center py-8">
+                <p className="text-gray-500">No repositories yet</p>
+                <Link href="/repositories">
+                  <Button className="mt-2" size="sm">Create One</Button>
+                </Link>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {repositories.map((repo) => (
+                  <Link 
+                    key={repo.id} 
+                    href={`/repositories/${repo.id}`}
+                    className="flex items-center justify-between p-3 rounded-lg hover:bg-gray-50"
+                  >
+                    <div className="flex items-center space-x-3">
+                      <GitBranch className="h-5 w-5 text-gray-400" />
+                      <div>
+                        <p className="font-medium">{repo.name}</p>
+                        <p className="text-sm text-gray-500">
+                          {repo._count.documents} documents
+                        </p>
+                      </div>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Open Pull Requests */}
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between">
+            <div>
+              <CardTitle>Open Pull Requests</CardTitle>
+              <CardDescription>Your pending reviews and contributions</CardDescription>
+            </div>
+            <Link href="/pull-requests">
+              <Button variant="outline" size="sm">View All</Button>
+            </Link>
+          </CardHeader>
+          <CardContent>
+            {pullRequests.length === 0 ? (
+              <div className="text-center py-8">
+                <p className="text-gray-500">No open pull requests</p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {pullRequests.map((pr) => (
+                  <div 
+                    key={pr.id}
+                    className="flex items-center justify-between p-3 rounded-lg hover:bg-gray-50"
+                  >
+                    <div className="flex items-center space-x-3">
+                      <GitPullRequest className="h-5 w-5 text-green-600" />
+                      <div>
+                        <p className="font-medium truncate max-w-xs">{pr.title}</p>
+                        <p className="text-sm text-gray-500">
+                          {pr.sourceBranch.name} → {pr.targetBranch.name}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Quick Actions */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Quick Actions</CardTitle>
+          <CardDescription>Common tasks to get started</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap gap-3">
+          <Link href="/repositories">
+            <Button variant="outline">
+              <GitBranch className="h-4 w-4 mr-2" />
+              New Repository
+            </Button>
+          </Link>
+          <Link href="/documents">
+            <Button variant="outline">
+              <FileText className="h-4 w-4 mr-2" />
+              Upload Document
+            </Button>
+          </Link>
+          <Link href="/pull-requests">
+            <Button variant="outline">
+              <GitPullRequest className="h-4 w-4 mr-2" />
+              Create Pull Request
+            </Button>
+          </Link>
+        </CardContent>
+      </Card>
     </div>
   )
 }

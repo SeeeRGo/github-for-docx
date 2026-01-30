@@ -7,7 +7,6 @@ generator client {
 
 datasource db {
   provider = "sqlite"
-  url      = env("DATABASE_URL")
 }
 
 // User Management
@@ -24,6 +23,7 @@ model User {
   comments      Comment[]
   repositories  Repository[]
   repositoryCollaborators RepositoryCollaborator[]
+  createdVersions DocumentVersion[] @relation("VersionAuthor")
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 }
@@ -108,7 +108,9 @@ model Branch {
   repository  Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
   repositoryId String
   isDefault   Boolean    @default(false)
-  pullRequests PullRequest[]
+  versions    DocumentVersion[]
+  pullRequestsAsSource PullRequest[] @relation("SourceBranch")
+  pullRequestsAsTarget PullRequest[] @relation("TargetBranch")
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
   @@unique([repositoryId, name])
@@ -124,7 +126,7 @@ model DocumentVersion {
   filePath    String   // Path to stored DOCX file
   commitHash  String   @unique
   commitMessage String
-  author      User     @relation(fields: [authorId], references: [id])
+  author      User     @relation("VersionAuthor", fields: [authorId], references: [id])
   authorId    String
   parentVersionId String?
   parentVersion DocumentVersion? @relation("VersionParent", fields: [parentVersionId], references: [id])
@@ -138,9 +140,9 @@ model PullRequest {
   id          String   @id @default(cuid())
   title       String
   description String?
-  sourceBranch Branch   @relation(fields: [sourceBranchId], references: [id])
+  sourceBranch Branch   @relation("SourceBranch", fields: [sourceBranchId], references: [id])
   sourceBranchId String
-  targetBranch Branch   @relation(fields: [targetBranchId], references: [id])
+  targetBranch Branch   @relation("TargetBranch", fields: [targetBranchId], references: [id])
   targetBranchId String
   document    Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
   documentId  String
@@ -192,3 +194,4 @@ model Comment {
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
 }
+

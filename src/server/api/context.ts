@@ -1,16 +1,15 @@
-import { type CreateNextContextOptions } from '@trpc/server/adapters/next'
-import { type Session } from 'next-auth'
-import { getServerSession } from '@/lib/auth'
+import { type FetchCreateContextFnOptions } from '@trpc/server/adapters/fetch'
+import { auth } from '@/lib/auth'
+import { prisma } from '@/lib/prisma'
 
-export type CreateContextOptions = CreateNextContextOptions
+export async function createContext(opts: FetchCreateContextFnOptions) {
+  const session = await auth()
 
-export type Context = {
-  session: Session | null
-}
-
-export async function createContext(_opts: CreateContextOptions): Promise<Context> {
-  const session = await getServerSession()
   return {
     session,
+    prisma,
+    ...opts,
   }
 }
+
+export type Context = Awaited<ReturnType<typeof createContext>>

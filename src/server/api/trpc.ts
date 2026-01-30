@@ -1,14 +1,20 @@
-import { fetchRequestHandler } from '@trpc/server/adapters/next'
-import { type NextRequest } from 'next/server'
-import { appRouter } from './root'
-import { createContext } from './context'
+import { initTRPC, TRPCError } from '@trpc/server'
+import { type Context } from './context'
 
-const handler = (req: NextRequest) =>
-  fetchRequestHandler({
-    endpoint: '/api/trpc',
-    req,
-    router: appRouter,
-    createContext: () => createContext({}),
+const t = initTRPC.context<Context>().create()
+
+export const createTRPCRouter = t.router
+
+export const publicProcedure = t.procedure
+
+export const protectedProcedure = t.procedure.use(({ ctx, next }) => {
+  if (!ctx.session?.user) {
+    throw new TRPCError({ code: 'UNAUTHORIZED' })
+  }
+  return next({
+    ctx: {
+      ...ctx,
+      session: { ...ctx.session, user: ctx.session.user },
+    },
   })
-
-export { handler as GET, handler as POST }
+})
