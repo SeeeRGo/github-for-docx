@@ -1,31 +1,45 @@
-import { auth } from '@/lib/auth'
-import { prisma } from '@/lib/prisma'
+'use client'
+
+import { useQuery } from "convex/react";
+// @ts-ignore - Generated types will be available after running convex dev
+import { api } from "../../../../convex/_generated/api";
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Plus, GitBranch, Users, FileText } from 'lucide-react'
 import Link from 'next/link'
-import { redirect } from 'next/navigation'
 
-export default async function RepositoriesPage() {
-  const session = await auth()
-  
-  if (!session?.user) {
-    redirect('/login')
+export default function RepositoriesPage() {
+  const repositories = useQuery(api.repositories.list, {});
+
+  if (repositories === undefined) {
+    return (
+      <div className="space-y-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-3xl font-bold">Repositories</h1>
+            <p className="text-gray-500">Manage your document repositories</p>
+          </div>
+          <Button disabled>
+            <Plus className="h-4 w-4 mr-2" />
+            New Repository
+          </Button>
+        </div>
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {[1, 2, 3].map((i) => (
+            <Card key={i} className="animate-pulse">
+              <CardHeader>
+                <div className="h-6 bg-gray-200 rounded w-3/4"></div>
+                <div className="h-4 bg-gray-200 rounded w-1/2"></div>
+              </CardHeader>
+              <CardContent>
+                <div className="h-4 bg-gray-200 rounded w-full"></div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      </div>
+    );
   }
-
-  const repositories = await prisma.repository.findMany({
-    where: {
-      OR: [
-        { ownerId: session.user.id },
-        { collaborators: { some: { userId: session.user.id } } }
-      ]
-    },
-    include: {
-      owner: { select: { id: true, name: true, image: true } },
-      _count: { select: { documents: true, collaborators: true } }
-    },
-    orderBy: { updatedAt: 'desc' }
-  })
 
   return (
     <div className="space-y-6">
@@ -54,8 +68,8 @@ export default async function RepositoriesPage() {
         </Card>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {repositories.map((repo) => (
-            <Link key={repo.id} href={`/repositories/${repo.id}`}>
+          {repositories.map((repo: any) => (
+            <Link key={repo._id} href={`/repositories/${repo._id}`}>
               <Card className="hover:shadow-md transition-shadow cursor-pointer">
                 <CardHeader>
                   <CardTitle className="flex items-center space-x-2">
@@ -70,29 +84,13 @@ export default async function RepositoriesPage() {
                   <div className="flex items-center space-x-4 text-sm text-gray-500">
                     <div className="flex items-center">
                       <FileText className="h-4 w-4 mr-1" />
-                      {repo._count.documents} documents
+                      Documents
                     </div>
                     <div className="flex items-center">
                       <Users className="h-4 w-4 mr-1" />
-                      {repo._count.collaborators + 1} members
+                      Members
                     </div>
                   </div>
-                  {repo.owner && (
-                    <div className="mt-4 flex items-center space-x-2">
-                      {repo.owner.image ? (
-                        <img 
-                          src={repo.owner.image} 
-                          alt={repo.owner.name || ''}
-                          className="h-6 w-6 rounded-full"
-                        />
-                      ) : (
-                        <div className="h-6 w-6 rounded-full bg-gray-200" />
-                      )}
-                      <span className="text-sm text-gray-500">
-                        {repo.owner.name || repo.owner.email}
-                      </span>
-                    </div>
-                  )}
                 </CardContent>
               </Card>
             </Link>

@@ -1,0 +1,166 @@
+import { defineSchema, defineTable } from "convex/server";
+import { v } from "convex/values";
+
+export default defineSchema({
+  // User Management
+  users: defineTable({
+    name: v.optional(v.string()),
+    email: v.string(),
+    password: v.optional(v.string()),
+    image: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_email", ["email"])
+    .index("by_id", ["_id"]),
+
+  accounts: defineTable({
+    userId: v.id("users"),
+    type: v.string(),
+    provider: v.string(),
+    providerAccountId: v.string(),
+    refresh_token: v.optional(v.string()),
+    access_token: v.optional(v.string()),
+    expires_at: v.optional(v.number()),
+    token_type: v.optional(v.string()),
+    scope: v.optional(v.string()),
+    id_token: v.optional(v.string()),
+    session_state: v.optional(v.string()),
+  })
+    .index("by_user", ["userId"])
+    .index("by_provider_account", ["provider", "providerAccountId"]),
+
+  sessions: defineTable({
+    sessionToken: v.string(),
+    userId: v.id("users"),
+    expires: v.number(),
+  })
+    .index("by_session_token", ["sessionToken"])
+    .index("by_user", ["userId"]),
+
+  verificationTokens: defineTable({
+    identifier: v.string(),
+    token: v.string(),
+    expires: v.number(),
+  })
+    .index("by_identifier_token", ["identifier", "token"]),
+
+  // Repository Management
+  repositories: defineTable({
+    name: v.string(),
+    description: v.optional(v.string()),
+    ownerId: v.id("users"),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_owner", ["ownerId"])
+    .index("by_name", ["name"]),
+
+  repositoryCollaborators: defineTable({
+    repositoryId: v.id("repositories"),
+    userId: v.id("users"),
+    role: v.string(), // owner, admin, write, read
+    createdAt: v.number(),
+  })
+    .index("by_repository", ["repositoryId"])
+    .index("by_user", ["userId"])
+    .index("by_repository_user", ["repositoryId", "userId"]),
+
+  // Branch Management
+  branches: defineTable({
+    name: v.string(),
+    repositoryId: v.id("repositories"),
+    isDefault: v.boolean(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_repository", ["repositoryId"])
+    .index("by_repository_name", ["repositoryId", "name"]),
+
+  // Document Management
+  documents: defineTable({
+    title: v.string(),
+    description: v.optional(v.string()),
+    repositoryId: v.id("repositories"),
+    authorId: v.id("users"),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_repository", ["repositoryId"])
+    .index("by_author", ["authorId"]),
+
+  // Document Versions
+  documentVersions: defineTable({
+    documentId: v.id("documents"),
+    version: v.number(),
+    branchId: v.id("branches"),
+    filePath: v.string(),
+    commitHash: v.string(),
+    commitMessage: v.string(),
+    authorId: v.id("users"),
+    parentVersionId: v.optional(v.id("documentVersions")),
+    content: v.optional(v.string()),
+    createdAt: v.number(),
+  })
+    .index("by_document", ["documentId"])
+    .index("by_branch", ["branchId"])
+    .index("by_commit_hash", ["commitHash"])
+    .index("by_document_version", ["documentId", "version"]),
+
+  // Pull Requests
+  pullRequests: defineTable({
+    title: v.string(),
+    description: v.optional(v.string()),
+    sourceBranchId: v.id("branches"),
+    targetBranchId: v.id("branches"),
+    documentId: v.id("documents"),
+    authorId: v.id("users"),
+    status: v.string(), // open, merged, closed, draft, conflict
+    mergeable: v.boolean(),
+    conflicted: v.boolean(),
+    mergedAt: v.optional(v.number()),
+    mergedBy: v.optional(v.id("users")),
+    closedAt: v.optional(v.number()),
+    closedBy: v.optional(v.id("users")),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_document", ["documentId"])
+    .index("by_author", ["authorId"])
+    .index("by_status", ["status"])
+    .index("by_source_branch", ["sourceBranchId"])
+    .index("by_target_branch", ["targetBranchId"]),
+
+  // Reviews
+  reviews: defineTable({
+    pullRequestId: v.id("pullRequests"),
+    reviewerId: v.id("users"),
+    status: v.string(), // pending, approved, changes_requested, commented
+    body: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_pull_request", ["pullRequestId"])
+    .index("by_reviewer", ["reviewerId"])
+    .index("by_pull_request_reviewer", ["pullRequestId", "reviewerId"]),
+
+  // Comments
+  comments: defineTable({
+    content: v.string(),
+    documentId: v.id("documents"),
+    pullRequestId: v.optional(v.id("pullRequests")),
+    authorId: v.id("users"),
+    parentCommentId: v.optional(v.id("comments")),
+    resolved: v.boolean(),
+    resolvedBy: v.optional(v.id("users")),
+    resolvedAt: v.optional(v.number()),
+    position: v.optional(v.string()), // JSON string: { paragraph: 5, offset: 10, length: 20 }
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_document", ["documentId"])
+    .index("by_pull_request", ["pullRequestId"])
+    .index("by_author", ["authorId"])
+    .index("by_parent", ["parentCommentId"])
+    .index("by_resolved", ["resolved"]),
+});

@@ -1,53 +1,53 @@
-import { auth } from '@/lib/auth'
-import { prisma } from '@/lib/prisma'
+'use client'
+
+import { useQuery } from "convex/react";
+// @ts-ignore - Generated types will be available after running convex dev
+import { api } from "../../../../../convex/_generated/api";
+import { useParams } from "next/navigation";
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Plus, GitBranch, FileText, Users, Settings } from 'lucide-react'
 import Link from 'next/link'
-import { redirect } from 'next/navigation'
-import { notFound } from 'next/navigation'
 import { RepositoryClient } from './repository-client'
 
-interface RepositoryPageProps {
-  params: Promise<{ id: string }>
-}
+export default function RepositoryPage() {
+  const params = useParams();
+  const id = params.id as string;
 
-export default async function RepositoryPage({ params }: RepositoryPageProps) {
-  const session = await auth()
-  
-  if (!session?.user) {
-    redirect('/login')
+  const repository = useQuery(api.repositories.getById, { id });
+  const documents = useQuery(api.documents.list, { repositoryId: id });
+  const branches = useQuery(api.branches.list, { repositoryId: id });
+
+  if (repository === undefined || documents === undefined || branches === undefined) {
+    return (
+      <div className="space-y-6">
+        <div className="animate-pulse">
+          <div className="h-8 bg-gray-200 rounded w-1/4 mb-2"></div>
+          <div className="h-4 bg-gray-200 rounded w-1/2"></div>
+        </div>
+        <div className="grid gap-4 md:grid-cols-4">
+          {[1, 2, 3].map((i) => (
+            <Card key={i} className="animate-pulse">
+              <CardContent className="p-4">
+                <div className="h-8 bg-gray-200 rounded w-1/2"></div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      </div>
+    );
   }
 
-  const { id } = await params
-
-  const repository = await prisma.repository.findUnique({
-    where: { id },
-    include: {
-      owner: { select: { id: true, name: true, image: true } },
-      branches: {
-        include: {
-          _count: { select: { pullRequestsAsSource: true } }
-        }
-      },
-      documents: {
-        include: {
-          author: { select: { id: true, name: true, image: true } },
-          _count: { select: { versions: true, comments: true } }
-        },
-        orderBy: { updatedAt: 'desc' }
-      },
-      collaborators: {
-        include: {
-          user: { select: { id: true, name: true, image: true } }
-        }
-      }
-    }
-  })
-
   if (!repository) {
-    notFound()
+    return (
+      <div className="flex flex-col items-center justify-center py-12">
+        <h1 className="text-2xl font-bold">Repository not found</h1>
+        <Link href="/repositories" className="text-blue-600 hover:underline mt-4">
+          Back to repositories
+        </Link>
+      </div>
+    );
   }
 
   return (
@@ -72,7 +72,7 @@ export default async function RepositoryPage({ params }: RepositoryPageProps) {
             <Settings className="h-4 w-4 mr-2" />
             Settings
           </Button>
-          <RepositoryClient repositoryId={repository.id} />
+          <RepositoryClient repositoryId={repository._id} />
         </div>
       </div>
 
@@ -82,7 +82,7 @@ export default async function RepositoryPage({ params }: RepositoryPageProps) {
           <CardContent className="flex items-center space-x-4 p-4">
             <FileText className="h-8 w-8 text-blue-600" />
             <div>
-              <p className="text-2xl font-bold">{repository.documents.length}</p>
+              <p className="text-2xl font-bold">{documents?.length || 0}</p>
               <p className="text-sm text-gray-500">Documents</p>
             </div>
           </CardContent>
@@ -91,7 +91,7 @@ export default async function RepositoryPage({ params }: RepositoryPageProps) {
           <CardContent className="flex items-center space-x-4 p-4">
             <GitBranch className="h-8 w-8 text-green-600" />
             <div>
-              <p className="text-2xl font-bold">{repository.branches.length}</p>
+              <p className="text-2xl font-bold">{branches?.length || 0}</p>
               <p className="text-sm text-gray-500">Branches</p>
             </div>
           </CardContent>
@@ -100,7 +100,7 @@ export default async function RepositoryPage({ params }: RepositoryPageProps) {
           <CardContent className="flex items-center space-x-4 p-4">
             <Users className="h-8 w-8 text-purple-600" />
             <div>
-              <p className="text-2xl font-bold">{repository.collaborators.length + 1}</p>
+              <p className="text-2xl font-bold">1</p>
               <p className="text-sm text-gray-500">Collaborators</p>
             </div>
           </CardContent>
@@ -133,18 +133,18 @@ export default async function RepositoryPage({ params }: RepositoryPageProps) {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              {repository.documents.length === 0 ? (
+              {documents?.length === 0 ? (
                 <div className="text-center py-8">
                   <FileText className="h-12 w-12 text-gray-400 mx-auto mb-4" />
                   <h3 className="text-lg font-medium">No documents yet</h3>
                   <p className="text-gray-500 mb-4">Upload your first DOCX document</p>
-                  <RepositoryClient repositoryId={repository.id} />
+                  <RepositoryClient repositoryId={repository._id} />
                 </div>
               ) : (
                 <div className="divide-y">
-                  {repository.documents.map((doc) => (
+                  {documents?.map((doc: any) => (
                     <div 
-                      key={doc.id}
+                      key={doc._id}
                       className="flex items-center justify-between py-4"
                     >
                       <div className="flex items-center space-x-4">
@@ -157,27 +157,6 @@ export default async function RepositoryPage({ params }: RepositoryPageProps) {
                             Updated {new Date(doc.updatedAt).toLocaleDateString()}
                           </p>
                         </div>
-                      </div>
-                      <div className="flex items-center space-x-4">
-                        <div className="text-sm text-gray-500">
-                          {doc._count.versions} versions
-                        </div>
-                        <div className="text-sm text-gray-500">
-                          {doc._count.comments} comments
-                        </div>
-                        {doc.author && (
-                          <div className="flex items-center space-x-2">
-                            {doc.author.image ? (
-                              <img 
-                                src={doc.author.image} 
-                                alt={doc.author.name || ''}
-                                className="h-6 w-6 rounded-full"
-                              />
-                            ) : (
-                              <div className="h-6 w-6 rounded-full bg-gray-200" />
-                            )}
-                          </div>
-                        )}
                       </div>
                     </div>
                   ))}
@@ -197,9 +176,9 @@ export default async function RepositoryPage({ params }: RepositoryPageProps) {
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
-                {repository.branches.map((branch) => (
+                {branches?.map((branch: any) => (
                   <div 
-                    key={branch.id}
+                    key={branch._id}
                     className="flex items-center justify-between py-3"
                   >
                     <div className="flex items-center space-x-3">
@@ -213,9 +192,6 @@ export default async function RepositoryPage({ params }: RepositoryPageProps) {
                             </span>
                           )}
                         </div>
-                        <p className="text-sm text-gray-500">
-                          {branch._count.pullRequestsAsSource} open PRs
-                        </p>
                       </div>
                     </div>
                     <Button variant="outline" size="sm">
@@ -244,50 +220,16 @@ export default async function RepositoryPage({ params }: RepositoryPageProps) {
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
-                {/* Owner */}
+                {/* Owner placeholder */}
                 <div className="flex items-center justify-between py-2">
                   <div className="flex items-center space-x-3">
-                    {repository.owner.image ? (
-                      <img 
-                        src={repository.owner.image} 
-                        alt={repository.owner.name || ''}
-                        className="h-8 w-8 rounded-full"
-                      />
-                    ) : (
-                      <div className="h-8 w-8 rounded-full bg-gray-200" />
-                    )}
+                    <div className="h-8 w-8 rounded-full bg-gray-200" />
                     <div>
-                      <p className="font-medium">{repository.owner.name || repository.owner.email}</p>
+                      <p className="font-medium">Owner</p>
                       <p className="text-sm text-gray-500">Owner</p>
                     </div>
                   </div>
                 </div>
-                {/* Collaborators */}
-                {repository.collaborators.map((collab) => (
-                  <div 
-                    key={collab.id}
-                    className="flex items-center justify-between py-2"
-                  >
-                    <div className="flex items-center space-x-3">
-                      {collab.user.image ? (
-                        <img 
-                          src={collab.user.image} 
-                          alt={collab.user.name || ''}
-                          className="h-8 w-8 rounded-full"
-                        />
-                      ) : (
-                        <div className="h-8 w-8 rounded-full bg-gray-200" />
-                      )}
-                      <div>
-                        <p className="font-medium">{collab.user.name || collab.user.email}</p>
-                        <p className="text-sm text-gray-500 capitalize">{collab.role}</p>
-                      </div>
-                    </div>
-                    <Button variant="ghost" size="sm" className="text-red-600">
-                      Remove
-                    </Button>
-                  </div>
-                ))}
               </div>
             </CardContent>
           </Card>
